@@ -51,3 +51,22 @@ EOF
   run sops_recipient_ok .sops.yaml mimir
   [ "$status" -ne 0 ]
 }
+
+@test "is_pq_age_recipient accepts a post-quantum recipient" {
+  run is_pq_age_recipient "age1pq1$(printf '%0120d' 0)"
+  [ "$status" -eq 0 ]
+  # it is also a valid age recipient for the placeholder check
+  run is_age_recipient "age1pq1$(printf '%0120d' 0)"
+  [ "$status" -eq 0 ]
+}
+
+@test "is_pq_age_recipient rejects classical and plugin recipients" {
+  run is_pq_age_recipient "$REAL"
+  [ "$status" -ne 0 ]
+  run is_pq_age_recipient "age1yubikey1qduad29t98vr079uxq0mmarzmp47hp4kyrdmyfpvfsj9kavt52dnwxnszcs"
+  [ "$status" -ne 0 ]
+  run is_pq_age_recipient "age1pq1short"
+  [ "$status" -ne 0 ]
+  run is_pq_age_recipient ""
+  [ "$status" -ne 0 ]
+}

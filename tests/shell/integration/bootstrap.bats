@@ -71,7 +71,17 @@ EOF
   [ ! -f "$REPO/machines/strix/var/facter.json" ]
 }
 
-@test "secrets-init creates a .sops.yaml with the derived age key" {
+# age-keygen mock: `-pq` emits a PQ identity, `-y` maps it to a fake age1pq1
+# recipient (a real one is ~1960 chars; the shape is what the recipes check).
+mock_age_keygen() {
+  mock age-keygen '
+    case "$*" in
+      *-pq*) printf "# created: now\nAGE-SECRET-KEY-PQ-1FAKE%s\n" "$RANDOM" ;;
+      *-y*)  grep -q "^AGE-SECRET-KEY-PQ-1" && printf "age1pq1%0120d\n" 0 ;;
+    esac'
+}
+
+@test "secrets-init creates a .sops.yaml with a post-quantum age recipient" {
   init_git_repo "$REPO"
   rm -rf /tmp/bootstrap-strix
   # ssh-keygen mock: create the key + pub at the -f path.
@@ -81,10 +91,35 @@ EOF
     printf "PRIV\n" > "$f"
     printf "ssh-ed25519 AAAAfake root@strix\n" > "$f.pub"
   '
-  mock ssh-to-age 'cat >/dev/null; printf "age1testkey0000000000000000000000000000000000000000000000000\n"'
+  mock_age_keygen
+  # The recipient must not come from the SSH host key any more.
+  mock ssh-to-age 'printf "ssh-to-age was called\n" >&2; exit 1'
   run ft_run "$REPO" secrets-init strix
   [ "$status" -eq 0 ]
+  [[ "$output" != *"ssh-to-age was called"* ]]
   [ -f "$REPO/var/secrets/.sops.yaml" ]
-  grep -q 'age1testkey' "$REPO/var/secrets/.sops.yaml"
-  grep -q '&strix' "$REPO/var/secrets/.sops.yaml"
+  grep -q '&strix age1pq1' "$REPO/var/secrets/.sops.yaml"
+  # The identity is staged where ft.sops.usePQ reads it, so deploy's
+  # --extra-files ships it to the host; it is private.
+  KEY=/tmp/bootstrap-strix/var/lib/sops-nix/key.txt
+  grep -q '^AGE-SECRET-KEY-PQ-1' "$KEY"
+  [ "$(stat -c %a "$KEY")" = "600" ]
+}
+
+@test "secrets-init keeps an already-staged post-quantum identity on re-run" {
+  init_git_repo "$REPO"
+  rm -rf /tmp/bootstrap-strix
+  mock ssh-keygen '
+    while [ "$#" -gt 0 ]; do [ "$1" = "-f" ] && { f="$2"; }; shift; done
+    mkdir -p "$(dirname "$f")"; printf "PRIV\n" > "$f"; printf "ssh-ed25519 AAAAfake\n" > "$f.pub"
+  '
+  mock_age_keygen
+  run ft_run "$REPO" secrets-init strix
+  [ "$status" -eq 0 ]
+  KEY=/tmp/bootstrap-strix/var/lib/sops-nix/key.txt
+  before=$(sha256sum "$KEY")
+  run ft_run "$REPO" secrets-init strix
+  [ "$status" -eq 0 ]
+  [ "$(sha256sum "$KEY")" = "$before" ]
+  [ "$(grep -c '^AGE-SECRET-KEY-PQ-1' "$KEY")" -eq 1 ]
 }

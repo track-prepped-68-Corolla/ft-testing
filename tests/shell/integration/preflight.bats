@@ -66,3 +66,24 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"authorizedKeys is empty"* ]]
 }
+
+@test "warns (does not block) when the sops recipient is classical" {
+  mock nix 'printf "%s\n" "{\"sops\":true,\"facter\":false,\"ssh\":false,\"keys\":0}"'
+  cat > "$REPO/var/secrets/.sops.yaml" <<EOF
+keys:
+  - &demo ${REAL}
+EOF
+  run ft_run "$REPO" _preflight demo
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"WARN"* ]]
+  [[ "$output" == *"not post-quantum"* ]]
+}
+
+@test "no classical-recipient warning for a post-quantum recipient" {
+  mock nix 'printf "%s\n" "{\"sops\":true,\"facter\":false,\"ssh\":false,\"keys\":0}"'
+  printf 'keys:\n  - &demo age1pq1%0120d\n' 0 > "$REPO/var/secrets/.sops.yaml"
+  run ft_run "$REPO" _preflight demo
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"not post-quantum"* ]]
+  [[ "$output" == *"Pre-flight OK"* ]]
+}
