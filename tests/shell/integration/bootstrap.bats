@@ -84,19 +84,16 @@ mock_age_keygen() {
 @test "secrets-init creates a .sops.yaml with a post-quantum age recipient" {
   init_git_repo "$REPO"
   rm -rf /tmp/bootstrap-strix
-  # ssh-keygen mock: create the key + pub at the -f path.
-  mock ssh-keygen '
-    while [ "$#" -gt 0 ]; do [ "$1" = "-f" ] && { f="$2"; }; shift; done
-    mkdir -p "$(dirname "$f")"
-    printf "PRIV\n" > "$f"
-    printf "ssh-ed25519 AAAAfake root@strix\n" > "$f.pub"
-  '
+  # No SSH host key is pre-generated any more: the host makes its own.
+  mock ssh-keygen 'printf "ssh-keygen was called\n" >&2; exit 1'
   mock_age_keygen
   # The recipient must not come from the SSH host key any more.
   mock ssh-to-age 'printf "ssh-to-age was called\n" >&2; exit 1'
   run ft_run "$REPO" secrets-init strix
   [ "$status" -eq 0 ]
   [[ "$output" != *"ssh-to-age was called"* ]]
+  [[ "$output" != *"ssh-keygen was called"* ]]
+  [ ! -e /tmp/bootstrap-strix/ssh_host_ed25519_key ]
   [ -f "$REPO/var/secrets/.sops.yaml" ]
   grep -q '&strix age1pq1' "$REPO/var/secrets/.sops.yaml"
   # The identity is staged where ft.sops.usePQ reads it, so deploy's
@@ -109,10 +106,6 @@ mock_age_keygen() {
 @test "secrets-init keeps an already-staged post-quantum identity on re-run" {
   init_git_repo "$REPO"
   rm -rf /tmp/bootstrap-strix
-  mock ssh-keygen '
-    while [ "$#" -gt 0 ]; do [ "$1" = "-f" ] && { f="$2"; }; shift; done
-    mkdir -p "$(dirname "$f")"; printf "PRIV\n" > "$f"; printf "ssh-ed25519 AAAAfake\n" > "$f.pub"
-  '
   mock_age_keygen
   run ft_run "$REPO" secrets-init strix
   [ "$status" -eq 0 ]
@@ -122,4 +115,67 @@ mock_age_keygen() {
   [ "$status" -eq 0 ]
   [ "$(sha256sum "$KEY")" = "$before" ]
   [ "$(grep -c '^AGE-SECRET-KEY-PQ-1' "$KEY")" -eq 1 ]
+}
+
+# --- deploy: what --extra-files ships, and what is left behind --------------
+
+# A consumer repo ready for deploy: a committed machine with no
+# ft.diskBtrfs.device (select-disk skips), sops off (preflight passes), a bare
+# origin (git_push_branch succeeds), untracked junk, and a staged PQ identity.
+setup_deploy_repo() {
+  init_git_repo "$REPO"
+  mkdir -p "$REPO/machines/strix"
+  printf '_: { }\n' > "$REPO/machines/strix/default.nix"
+  printf 'result\n' > "$REPO/.gitignore"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -qm init
+  git init -q --bare "${BATS_TEST_TMPDIR}/origin.git"
+  git -C "$REPO" remote add origin "${BATS_TEST_TMPDIR}/origin.git"
+  printf 'plaintext scratch\n' > "$REPO/scratch.txt"
+  ln -s /nix/store/fake "$REPO/result"
+  STAGE=/tmp/bootstrap-strix
+  rm -rf "$STAGE"
+  mkdir -p "$STAGE/var/lib/sops-nix"
+  (umask 077 && printf 'AGE-SECRET-KEY-PQ-1FAKE\n' > "$STAGE/var/lib/sops-nix/key.txt")
+  mock nix 'printf "%s\n" "{\"sops\":false,\"facter\":false,\"ssh\":false,\"keys\":0}"'
+  # nixos-anywhere: record the --extra-files tree (paths relative to it, i.e.
+  # where they land on the target), then exit $NA_RC.
+  mock nixos-anywhere '
+    while [ "$#" -gt 0 ]; do [ "$1" = "--extra-files" ] && x="$2"; shift; done
+    (cd "$x" && find . \( -path ./src/repo/.git -print -prune \) -o -print | sort) > "$BATS_TEST_TMPDIR/shipped"
+    exit "${NA_RC:-0}"'
+}
+
+@test "deploy ships the sops identity and tracked files only, then scrubs the staging dir" {
+  setup_deploy_repo
+  run ft_run "$REPO" deploy strix 1.2.3.4
+  [ "$status" -eq 0 ]
+  grep -qxF './var/lib/sops-nix/key.txt' "$BATS_TEST_TMPDIR/shipped"
+  grep -qxF './src/repo/machines/strix/default.nix' "$BATS_TEST_TMPDIR/shipped"
+  grep -qxF './src/repo/.git' "$BATS_TEST_TMPDIR/shipped"
+  ! grep -q 'scratch.txt' "$BATS_TEST_TMPDIR/shipped"
+  ! grep -qxF './src/repo/result' "$BATS_TEST_TMPDIR/shipped"
+  # Nothing lands loose in the target's /.
+  ! grep -q '^\./ssh_host' "$BATS_TEST_TMPDIR/shipped"
+  # The staged secrets do not outlive a successful install.
+  [ ! -e /tmp/bootstrap-strix ]
+}
+
+@test "deploy keeps the staging dir when the install fails" {
+  setup_deploy_repo
+  NA_RC=1 run ft_run "$REPO" deploy strix 1.2.3.4
+  [ "$status" -ne 0 ]
+  grep -q '^AGE-SECRET-KEY-PQ-1' /tmp/bootstrap-strix/var/lib/sops-nix/key.txt
+  rm -rf /tmp/bootstrap-strix
+}
+
+@test "deploy ships a legacy staged host key only under etc/ssh" {
+  setup_deploy_repo
+  printf 'PRIV\n' > /tmp/bootstrap-strix/ssh_host_ed25519_key
+  printf 'PUB\n' > /tmp/bootstrap-strix/ssh_host_ed25519_key.pub
+  run ft_run "$REPO" deploy strix 1.2.3.4
+  [ "$status" -eq 0 ]
+  grep -qxF './etc/ssh/ssh_host_ed25519_key' "$BATS_TEST_TMPDIR/shipped"
+  grep -qxF './etc/ssh/ssh_host_ed25519_key.pub' "$BATS_TEST_TMPDIR/shipped"
+  ! grep -q '^\./ssh_host' "$BATS_TEST_TMPDIR/shipped"
 }

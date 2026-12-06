@@ -111,3 +111,84 @@ setup() {
   [[ "$output" == *"WARN"* ]]
   [[ "$output" == *"ft capture"* ]]
 }
+
+# --- deploy staging helpers -------------------------------------------------
+
+make_checkout() {
+  init_git_repo src
+  printf 'tracked\n' > src/tracked.nix
+  mkdir -p src/machines/demo
+  printf '{}\n' > src/machines/demo/facter.json
+  printf 'result\n' > src/.gitignore
+  git -C src add -A
+  git -C src commit -qm init
+  printf 'plaintext scratch\n' > src/untracked.txt
+  ln -s /nix/store/fake src/result
+}
+
+@test "stage_repo copies .git and tracked files only" {
+  make_checkout
+  stage_repo src dest
+  [ -d dest/.git ]
+  [ -f dest/tracked.nix ]
+  [ -f dest/machines/demo/facter.json ]
+  [ -f dest/.gitignore ]
+  [ ! -e dest/untracked.txt ]
+  [ ! -e dest/result ]
+  # The staged copy is a working checkout of the same commit.
+  [ "$(git -C dest rev-parse HEAD)" = "$(git -C src rev-parse HEAD)" ]
+}
+
+@test "stage_repo carries uncommitted edits to tracked files" {
+  make_checkout
+  printf 'edited\n' > src/tracked.nix
+  stage_repo src dest
+  [ "$(cat dest/tracked.nix)" = "edited" ]
+}
+
+@test "stage_repo tolerates a tracked file deleted from the working tree" {
+  make_checkout
+  rm src/tracked.nix
+  run stage_repo src dest
+  [ "$status" -eq 0 ]
+  [ -f dest/machines/demo/facter.json ]
+  [ ! -e dest/tracked.nix ]
+}
+
+@test "stage_repo replaces a previous staging copy" {
+  make_checkout
+  mkdir -p dest
+  printf 'stale\n' > dest/stale.txt
+  stage_repo src dest
+  [ ! -e dest/stale.txt ]
+}
+
+@test "stage_legacy_host_key moves a root-level key pair into etc/ssh" {
+  mkdir -p stage
+  printf 'PRIV\n' > stage/ssh_host_ed25519_key
+  printf 'PUB\n' > stage/ssh_host_ed25519_key.pub
+  stage_legacy_host_key stage
+  [ ! -e stage/ssh_host_ed25519_key ]
+  [ ! -e stage/ssh_host_ed25519_key.pub ]
+  [ "$(cat stage/etc/ssh/ssh_host_ed25519_key)" = "PRIV" ]
+  [ "$(cat stage/etc/ssh/ssh_host_ed25519_key.pub)" = "PUB" ]
+}
+
+@test "stage_legacy_host_key is a no-op without a legacy key" {
+  mkdir -p stage/var
+  stage_legacy_host_key stage
+  [ ! -e stage/etc ]
+}
+
+@test "scrub_staging removes the staging tree" {
+  mkdir -p stage/var/lib/sops-nix stage/src/repo
+  printf 'AGE-SECRET-KEY-PQ-1X\n' > stage/var/lib/sops-nix/key.txt
+  printf 'x\n' > stage/src/repo/f
+  scrub_staging stage
+  [ ! -e stage ]
+}
+
+@test "scrub_staging is a no-op on a missing directory" {
+  run scrub_staging does-not-exist
+  [ "$status" -eq 0 ]
+}
