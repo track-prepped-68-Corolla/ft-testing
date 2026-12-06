@@ -22,7 +22,12 @@ in
       for tool in ["ft", "just", "nixos-anywhere", "disko", "nixos-facter"]:
           machine.succeed(f"which {tool}")
 
-      machine.succeed("grep -q 'ft bootstrap-local' /etc/motd")
+      # users.motd is not written to /etc/motd; NixOS passes it to pam_motd
+      # in the login PAM stack as motd=<store path>.
+      machine.succeed(
+          "grep -q 'ft bootstrap-local'"
+          " $(grep -o 'motd=[^ ]*' /etc/pam.d/login | head -n1 | cut -d= -f2)"
+      )
 
       # A stand-in consumer repo, as cloned per the MOTD.
       machine.succeed(
