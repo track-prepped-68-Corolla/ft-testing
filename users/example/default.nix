@@ -34,9 +34,14 @@
 
   programs.git = {
     enable = true;
-    userName = "example";
-    userEmail = "example@fasttrack.os";
-    delta.enable = true;
+    settings.user = {
+      name = "example";
+      email = "example@fasttrack.os";
+    };
+  };
+  programs.delta = {
+    enable = true;
+    enableGitIntegration = true;
   };
 
   # --- PACKAGES ---

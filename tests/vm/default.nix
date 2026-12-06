@@ -23,6 +23,7 @@ lib.foldl lib.recursiveUpdate { } (
     ./core-boot.nix
     ./niri.nix
     ./tailscale-load.nix
+    ./netbird-load.nix
     ./containers.nix
     ./printing.nix
     ./keepass.nix

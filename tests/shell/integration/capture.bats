@@ -28,6 +28,7 @@ mock_ssh() {
     printf "%s\n" "$cmd" >> "$BATS_TEST_TMPDIR/ssh.args"
     case "$cmd" in
       *nixos-facter*)             printf "{\"system\":\"x86_64-linux\"}\n" ;;
+      */var/lib/sops-nix/key.pub*) [ -n "${HOST_PQ:-}" ] && printf "%s\n" "$HOST_PQ" ;;
       *ssh_host_ed25519_key.pub*) printf "ssh-ed25519 AAAAFAKE host\n" ;;
       *findmnt*)                  printf "/dev/mapper/cryptroot\n" ;;
       *lsblk*)                    printf "nvme0n1\n" ;;
@@ -63,4 +64,31 @@ mock_ssh() {
   [[ "$output" == *"age1capturefake"* ]]
   # installed disk (nvme0n1) differs from the committed device (/dev/sda)
   [[ "$output" == *"/dev/nvme0n1"* ]]
+}
+
+@test "capture reads the host's post-quantum recipient from key.pub" {
+  mkdir -p "$REPO/var/secrets"
+  export HOST_PQ="age1pq1$(printf '%0120d' 7)"
+  printf 'keys:\n  - &strix %s\n' "$HOST_PQ" > "$REPO/var/secrets/.sops.yaml"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -qm seed
+  mock ssh-to-age 'printf "ssh-to-age was called\n" >&2; exit 1'
+  mock_ssh
+  run ft_run "$REPO" capture strix 1.2.3.4
+  [ "$status" -eq 0 ]
+  # matches .sops.yaml: no drift warning, no classical fallback
+  [[ "$output" != *"sops recipient is not in"* ]]
+  [[ "$output" != *"no post-quantum sops identity"* ]]
+  [[ "$output" != *"ssh-to-age was called"* ]]
+}
+
+@test "capture warns when the host only has a classical recipient" {
+  mkdir -p "$REPO/var/secrets"
+  printf 'keys:\n  - &strix age1capturefake\n' > "$REPO/var/secrets/.sops.yaml"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -qm seed
+  mock_ssh
+  run ft_run "$REPO" capture strix 1.2.3.4
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no post-quantum sops identity"* ]]
 }

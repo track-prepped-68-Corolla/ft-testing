@@ -47,6 +47,7 @@ jobs:
             vm-niri-session
             vm-niri-config
             vm-tailscale-load
+            vm-netbird-load
             vm-containers-rootless-podman
             vm-printing-load
             vm-keepass-load
