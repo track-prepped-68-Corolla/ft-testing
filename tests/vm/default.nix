@@ -45,5 +45,6 @@ lib.foldl lib.recursiveUpdate { } (
     ./webapps.nix
     ./steam-config.nix
     ./moonlight.nix
+    ./live-iso.nix
   ]
 )
