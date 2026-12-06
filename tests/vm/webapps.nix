@@ -23,9 +23,7 @@ in
           mergedInputs.home-manager.nixosModules.home-manager
         ];
         home-manager = {
-          extraSpecialArgs = {
-            inputs = mergedInputs;
-          };
+          extraSpecialArgs = { inputs = mergedInputs; };
           users.admin = {
             imports = [ fw.homeManagerModules.default ];
             ft.core = {
