@@ -11,13 +11,20 @@ in
   vm-netbird-load = mkTest {
     name = "ft-netbird-load";
     nodes.machine =
-      { ... }:
+      { pkgs, ... }:
       {
         imports = [ baseConfig ];
         ft.netbird = {
           enable = true;
           managementUrl = "https://netbird.example.test:443";
         };
+        # The default firewall backend (iptables-nft) does not put its query
+        # tools on the interactive PATH; install both so the wt0 assertion
+        # below can inspect whichever backend is active (as vm-moonlight-load).
+        environment.systemPackages = with pkgs; [
+          iptables
+          nftables
+        ];
       };
     testScript = ''
       machine.wait_for_unit("multi-user.target")
@@ -30,7 +37,7 @@ in
       wrapper = machine.succeed("readlink -f \"$(command -v netbird)\"").strip()
       machine.succeed(f"grep -q 'NB_MANAGEMENT_URL.*netbird.example.test' {wrapper}")
       machine.succeed("command -v netbird-ui")
-      machine.succeed("(nft list ruleset 2>/dev/null; iptables-save 2>/dev/null) | grep -q wt0")
+      machine.succeed("{ iptables-save; nft list ruleset; } 2>/dev/null | grep -qw wt0")
     '';
   };
 }
