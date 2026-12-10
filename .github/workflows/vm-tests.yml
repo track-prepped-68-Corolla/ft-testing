@@ -76,6 +76,7 @@ jobs:
             vm-steam-config-load
             vm-moonlight-load
             vm-live-iso-cli
+            vm-waydroid-load
           )
 
           if [ -n "${{ github.event.inputs.test }}" ]; then
