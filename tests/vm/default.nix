@@ -46,5 +46,6 @@ lib.foldl lib.recursiveUpdate { } (
     ./steam-config.nix
     ./moonlight.nix
     ./live-iso.nix
+    ./waydroid.nix
   ]
 )
