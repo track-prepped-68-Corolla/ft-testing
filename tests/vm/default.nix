@@ -47,5 +47,6 @@ lib.foldl lib.recursiveUpdate { } (
     ./moonlight.nix
     ./live-iso.nix
     ./waydroid.nix
+    ./backup.nix
   ]
 )
