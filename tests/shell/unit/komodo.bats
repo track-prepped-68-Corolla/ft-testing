@@ -64,6 +64,33 @@ setup() {
   [[ "$output" == *'TOKEN=[[TOKEN]]'* ]]
 }
 
+@test "komodo_generate appends a sibling .stack.toml to the stack config" {
+  mkdir -p containers
+  printf 'services: {}\n' > containers/media.yaml
+  printf 'X=1\n' > containers/media.env
+  printf 'destroy_before_deploy = true\n' > containers/media.stack.toml
+  printf 'services: {}\n' > containers/other.yaml
+
+  run komodo_generate containers "s" "p.toml" "Local" "github.com" "acct" "o/r" "main"
+  [ "$status" -eq 0 ]
+  # Exactly once, inside media's block (after its environment), not other's.
+  [ "$(printf '%s\n' "$output" | grep -c '^destroy_before_deploy = true$')" -eq 1 ]
+  media=$(printf '%s\n' "$output" | sed -n '/^name = "media"$/,/^\[\[stack\]\]$/p')
+  [[ "$media" == *$'"""\ndestroy_before_deploy = true'* ]]
+  # A .stack.toml is not mistaken for a compose file.
+  [ "$(printf '%s\n' "$output" | grep -c '^\[\[stack\]\]')" -eq 2 ]
+}
+
+@test "komodo_generate adds nothing without a .stack.toml" {
+  mkdir -p containers
+  printf 'services: {}\n' > containers/media.yaml
+
+  run komodo_generate containers "s" "p.toml" "Local" "github.com" "acct" "o/r" "main"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"destroy_before_deploy"* ]]
+  [ "$(printf '%s\n' "$output" | tail -n1)" = 'file_paths = ["containers/media.yaml"]' ]
+}
+
 @test "komodo_generate omits git_account when empty (public repo)" {
   mkdir -p containers
   printf 'services: {}\n' > containers/x.yaml
