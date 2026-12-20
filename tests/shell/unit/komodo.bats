@@ -116,7 +116,7 @@ setup() {
   [[ "$output" == *'MEDIA_ROOT=/mnt/media'* ]]
   # The banner names the directory and how to regenerate it.
   [[ "$output" == *'from containers/lyra/*.yaml'* ]]
-  [[ "$output" == *'FT_KOMODO_DIR=containers/lyra ft komodo-sync'* ]]
+  [[ "$output" == *'Re-run `ft komodo-sync lyra`'* ]]
 }
 
 @test "komodo_generate on the default dir ignores its subdirectories' compose files" {
@@ -132,4 +132,33 @@ setup() {
   # Unchanged banner for the default directory.
   [[ "$output" == *'from containers/*.yaml'* ]]
   [[ "$output" == *'Re-run `ft komodo-sync`'* ]]
+}
+
+@test "komodo_target_dir maps a host to containers/<host>" {
+  [ "$(komodo_target_dir lyra containers)" = "containers/lyra" ]
+  # A host wins over the FT_KOMODO_DIR default.
+  [ "$(komodo_target_dir lyra elsewhere)" = "containers/lyra" ]
+}
+
+@test "komodo_target_dir falls back to the default directory without a host" {
+  [ "$(komodo_target_dir '' containers)" = "containers" ]
+  [ "$(komodo_target_dir '' 'stacks/strix/')" = "stacks/strix" ]
+}
+
+@test "komodo_target_dir rejects a host that is not a single folder name" {
+  run komodo_target_dir 'a/b' containers
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"must be a folder name"* ]]
+  run komodo_target_dir '..' containers
+  [ "$status" -ne 0 ]
+}
+
+@test "komodo_generate banner falls back to FT_KOMODO_DIR outside containers/" {
+  mkdir -p stacks/strix
+  printf 'services: {}\n' > stacks/strix/media.yaml
+
+  run komodo_generate stacks/strix "s" "stacks/strix/komodo-sync.toml" \
+    "Local" "github.com" "" "o/r" "main"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'FT_KOMODO_DIR=stacks/strix ft komodo-sync'* ]]
 }
