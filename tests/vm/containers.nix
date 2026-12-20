@@ -5,7 +5,8 @@ in
 {
   # ft.containers (rootless podman — the default cell): the dedicated service
   # account exists, the genuine docker-compose binary is on PATH (not
-  # podman-compose), and DOCKER_HOST is wired to the rootless podman socket.
+  # podman-compose), DOCKER_HOST is wired to the rootless podman socket, and
+  # that socket actually answers the Docker API (which is what ft.komodo needs).
   vm-containers-rootless-podman = mkTest {
     name = "ft-containers-rootless-podman";
     nodes.machine =
@@ -27,6 +28,14 @@ in
       machine.succeed("docker-compose version")
       # DOCKER_HOST is exported to login shells, pointing at the rootless socket.
       machine.succeed("bash -lc 'echo $DOCKER_HOST' | grep -q 'run/user/2000/podman/podman.sock'")
+      # The lingering account's user manager loads podman's user units (a
+      # duplicate unit definition once left podman.service unloadable) and
+      # listens on the socket.
+      machine.wait_for_unit("user@2000.service")
+      machine.wait_for_unit("podman.socket", "podman")
+      machine.wait_until_succeeds("test -S /run/user/2000/podman/podman.sock")
+      # A Docker-API request socket-activates podman.service and gets an answer.
+      machine.succeed("DOCKER_HOST=unix:///run/user/2000/podman/podman.sock docker-compose ls")
     '';
   };
 }
