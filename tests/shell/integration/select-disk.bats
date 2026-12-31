@@ -56,3 +56,13 @@ EOF
   run bash "${SCRIPTS_DIR}/select-disk.sh" none.nix 2>/dev/null
   [ "$status" -eq 2 ]
 }
+
+@test "FT_OFFER_ROOT_DISK offers the running system's own disk" {
+  # menu now starts with vda, the disk findmnt reports for /.
+  FT_OFFER_ROOT_DISK=1 run --separate-stderr bash "${SCRIPTS_DIR}/select-disk.sh" m.nix <<EOF
+1
+y
+EOF
+  [ "$status" -eq 0 ]
+  [ "$output" = "/dev/vda" ]
+}

@@ -48,5 +48,6 @@ lib.foldl lib.recursiveUpdate { } (
     ./live-iso.nix
     ./waydroid.nix
     ./backup.nix
+    ./kexec-install.nix
   ]
 )
