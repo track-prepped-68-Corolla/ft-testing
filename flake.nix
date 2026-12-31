@@ -24,7 +24,7 @@
 
   inputs = {
     # The framework. Phase 0 (mullet, facter, gpu, rclone upstreaming) is live on testing.
-    ft-framework.url = "github:track-prepped-68-corolla/fast-track-nix/claude/funny-carson-bd0n1b";
+    ft-framework.url = "github:track-prepped-68-corolla/fast-track-nix/testing";
 
     # Follow the framework's pins to avoid duplicate fetches and version drift.
     nixpkgs.follows = "ft-framework/nixpkgs";
