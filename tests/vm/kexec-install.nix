@@ -17,6 +17,8 @@ in
     nodes.machine = {
       imports = [ baseConfig ];
       environment.systemPackages = [ launcher ];
+      # Paths used only in the testScript aren't visible inside the VM.
+      environment.etc.test-repo.source = inputs.self;
       # Boot from the disk through UEFI: with the test driver's usual direct
       # kernel boot, the reboot would bring the old system back.
       virtualisation = {
@@ -34,7 +36,7 @@ in
 
       # machines/example installs to /dev/vda, which is this VM's own disk.
       machine.succeed("test -b /dev/vda")
-      machine.succeed("mkdir -p /root/stage && cp -rL ${inputs.self} /root/stage/repo")
+      machine.succeed("mkdir -p /root/stage && cp -rL /etc/test-repo /root/stage/repo")
       machine.succeed(
           "printf '[connection]\\nuuid=1\\ntype=wifi\\n' > '/root/my net.nmconnection'"
       )
