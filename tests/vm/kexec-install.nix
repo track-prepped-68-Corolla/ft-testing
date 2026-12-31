@@ -49,6 +49,9 @@ in
       machine.wait_for_console_text("ft-kexec: formatting the disk for example")
       machine.wait_for_console_text("ft-kexec: core system installed, rebooting")
       machine.wait_for_console_text("ft-kexec: core system is up, building example")
+
+      # Otherwise the driver ends by running `sync` in the old system's shell.
+      machine.crash()
     '';
   };
 }
