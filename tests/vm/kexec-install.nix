@@ -36,6 +36,7 @@ in
 
       # machines/example installs to /dev/vda, which is this VM's own disk.
       machine.succeed("test -b /dev/vda")
+      machine.succeed("command -v ft-kexec")
       machine.succeed("mkdir -p /root/stage && cp -rL /etc/test-repo /root/stage/repo")
       machine.succeed(
           "printf '[connection]\\nuuid=1\\ntype=wifi\\n' > '/root/my net.nmconnection'"
