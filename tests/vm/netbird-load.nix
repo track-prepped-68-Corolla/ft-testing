@@ -7,9 +7,20 @@ in
   # the CLI and is dialling the configured (self-hosted) management URL rather
   # than NetBird Cloud — the VM has no network, so it stays "Connecting" — the
   # CLI wrapper carries the same URL for `netbird up`, the tray app is on PATH
-  # (its default), and wt0 is trusted in the firewall. Enrolment is not tested.
+  # (its default), and wt0 is trusted in the firewall. The daemon reports ML-KEM
+  # in strict mode by default and permissive with allowClassical. Enrolment and
+  # the key exchange between two peers are not tested.
   vm-netbird-load = mkTest {
     name = "ft-netbird-load";
+    nodes.classical = {
+      imports = [ baseConfig ];
+      ft.netbird = {
+        enable = true;
+        enableTrayApp = false;
+        managementUrl = "https://netbird.example.test:443";
+        allowClassical = true;
+      };
+    };
     nodes.machine =
       { pkgs, ... }:
       {
@@ -38,6 +49,13 @@ in
       machine.succeed(f"grep -q 'NB_MANAGEMENT_URL.*netbird.example.test' {wrapper}")
       machine.succeed("command -v netbird-ui")
       machine.succeed("{ iptables-save; nft list ruleset; } 2>/dev/null | grep -qw wt0")
+
+      for node, strict in [(machine, "true"), (classical, "false")]:
+          node.wait_for_unit("netbird.service")
+          node.wait_until_succeeds(
+              f"netbird status --json | grep '\"mlkemEnabled\":true' | grep -q '\"mlkemStrict\":{strict}'",
+              timeout=60,
+          )
     '';
   };
 }
