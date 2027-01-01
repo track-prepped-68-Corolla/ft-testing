@@ -78,6 +78,7 @@ jobs:
             vm-live-iso-cli
             vm-waydroid-load
             vm-backup-load
+            vm-kexec-install
           )
 
           if [ -n "${{ github.event.inputs.test }}" ]; then

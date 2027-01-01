@@ -2,6 +2,6 @@
 #
 # Opts machines/example into a per-machine kexec installer image. The framework
 # generator (flake-parts/kexec.nix) sees this file and emits
-# packages.x86_64-linux.example-kexec — the kexec self-install image with the
-# example system baked in. CI evaluates that package (forcing its derivation),
-# which exercises the whole kexec.nix + auto-install + nixos-images interface.
+# packages.x86_64-linux.example-kexec — the kexec launcher whose image installs a
+# minimal core system for the example machine. CI evaluates that package (forcing
+# its derivation); the vm-kexec-install VM test runs it.
